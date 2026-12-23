@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mini shop</title>
+<meta name="claude:search" content="A demonstration online shop with a product catalogue, shopping cart, totals and checkout preview. No payment is taken.">
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1f2421;--accent:#1f6b4a;--on:#fff;--line:#d8d3c6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141815;--card:#1f2521;--ink:#eef1ec;--accent:#74d3a6;--on:#0c2418;--line:#3a443d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141815;--card:#1f2521;--ink:#eef1ec;--accent:#74d3a6;--on:#0c2418;--line:#3a443d;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 16px}
+#products{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+article h3{margin:0}
+article img{display:block;width:100%;height:160px;object-fit:cover;border-radius:8px;margin-bottom:10px}
+article a{color:inherit;font-size:.8rem}
+body{background:linear-gradient(color-mix(in srgb,var(--bg) 70%,transparent),color-mix(in srgb,var(--bg) 70%,transparent)),url("https://commons.wikimedia.org/wiki/Special:FilePath/Coffee%2C_notebooks_and_pen_%28Unsplash%29.jpg?width=1920") center/cover fixed var(--bg)}
+main h1,main h2,#cart>p,#cart>h3{width:fit-content;background:var(--bg);padding:0 8px;border-radius:6px}
+button{font:inherit;background:var(--accent);color:var(--on);border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(92vw,420px)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Mini shop (demo)</h1>
+  <div id="products"></div>
+  <h2>Your cart</h2>
+  <div id="cart"></div>
+  <dialog id="dialog">
+    <h2>Checkout preview</h2>
+    <p><strong>Demonstration only. No payment is taken.</strong></p>
+    <div id="summary"></div>
+    <button type="button" onclick="this.closest('dialog').close()">Close</button>
+  </dialog>
+  <p><a style="color:inherit" href="https://commons.wikimedia.org/wiki/File:Coffee,_notebooks_and_pen_(Unsplash).jpg">Background photo source</a></p>
+</main>
+<script>
+const products = [
+  {id:"nb", name:"Notebook", price:80, category:"Stationery"},
+  {id:"pen", name:"Gel pen set", price:120, category:"Stationery"},
+  {id:"bottle", name:"Water bottle", price:350, category:"Daily use"},
+  {id:"bag", name:"Backpack", price:999, category:"Bags"},
+  {id:"lamp", name:"Desk lamp", price:650, category:"Study"},
+  {id:"buds", name:"Earphones", price:499, category:"Electronics"}
+];
+const PHOTO = {nb:"Notebook_spiral.jpg", pen:"GelPen.jpg", bottle:"A_water_bottle.jpg",
+  bag:"Backpack.jpg", lamp:"Desk_Lamp_1_2013-07-12.jpg", buds:"Earbuds.jpg"};
+const src = (file, w) => `https://commons.wikimedia.org/wiki/Special:FilePath/${file}?width=${w}`;
+const DELIVERY = 50, FREE_FROM = 999;
+const money = n => n.toLocaleString("en-IN", {style:"currency", currency:"INR"});
+const find = id => products.find(p => p.id === id);
+
+let cart = {};
+try {
+  const saved = JSON.parse(localStorage.getItem("cart")) || {};
+  for (const [id, q] of Object.entries(saved)) if (find(id) && Number.isInteger(q) && q > 0) cart[id] = q;
+} catch {}
+
+function el(tag, text = ""){ const n = document.createElement(tag); n.textContent = text; return n; }
+function button(text, onClick, label){
+  const b = el("button", text); b.type = "button"; b.onclick = onClick;
+  if (label) b.setAttribute("aria-label", label);
+  return b;
+}
+function addToCart(id){ changeQuantity(id, 1); }
+function changeQuantity(id, delta){
+  cart[id] = (cart[id] || 0) + delta;
+  if (cart[id] <= 0) delete cart[id];
+  save();
+}
+function removeItem(id){ delete cart[id]; save(); }
+function save(){
+  try { localStorage.setItem("cart", JSON.stringify(cart)); } catch {}
+  renderCart();
+}
+function totals(){
+  const sub = Object.entries(cart).reduce((s, [id, q]) => s + find(id).price * q, 0);
+  const fee = sub >= FREE_FROM ? 0 : DELIVERY;
+  return {sub, fee, total: sub + fee};
+}
+function renderCart(){
+  const box = document.getElementById("cart");
+  if (!Object.keys(cart).length) { box.replaceChildren(el("p", "Your cart is empty. Add something you like.")); return; }
+  const table = el("table");
+  const head = table.insertRow();
+  ["Item", "Quantity", "Total", ""].forEach(t => head.append(el("th", t)));
+  for (const [id, q] of Object.entries(cart)) {
+    const p = find(id), row = table.insertRow();
+    row.insertCell().textContent = p.name;
+    row.insertCell().append(
+      button("−", () => changeQuantity(id, -1), `Decrease ${p.name}`), ` ${q} `,
+      button("+", () => changeQuantity(id, 1), `Increase ${p.name}`));
+    row.insertCell().textContent = money(p.price * q);
+    row.insertCell().append(button("Remove", () => removeItem(id), `Remove ${p.name}`));
+  }
+  const t = totals();
+  const wrap = el("div"); wrap.className = "scroll"; wrap.append(table);
+  box.replaceChildren(wrap,
+    el("p", `Subtotal: ${money(t.sub)}`),
+    el("p", `Delivery: ${t.fee ? money(t.fee) : "Free"} (free from ${money(FREE_FROM)})`),
+    el("h3", `Grand total: ${money(t.total)}`),
+    button("Preview checkout", openCheckout));
+}
+function openCheckout(){
+  const lines = Object.entries(cart).map(([id, q]) => el("p", `${find(id).name} × ${q}: ${money(find(id).price * q)}`));
+  const t = totals();
+  document.getElementById("summary").replaceChildren(...lines,
+    el("p", `Delivery: ${money(t.fee)}`), el("h3", `Total: ${money(t.total)}`));
+  document.getElementById("dialog").showModal();
+}
+document.getElementById("products").append(...products.map(p => {
+  const card = el("article"), add = button("Add to cart", () => addToCart(add.dataset.id), `Add ${p.name} to cart`);
+  add.dataset.id = p.id;
+  const img = el("img"); img.src = src(PHOTO[p.id], 500); img.alt = p.name; img.loading = "lazy";
+  const credit = el("a", "Photo source"); credit.href = "https://commons.wikimedia.org/wiki/File:" + PHOTO[p.id];
+  card.append(img);
+  card.append(el("h3", p.name), el("p", `${p.category} · ${money(p.price)}`), add);
+  card.append(el("br"), credit);
+  return card;
+}));
+renderCart();
+</script>
+</body>
+</html>
